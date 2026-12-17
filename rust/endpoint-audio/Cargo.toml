@@ -1,0 +1,11 @@
+[package]
+name = "rptadv-endpoint-audio"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+crossbeam-queue = "0.3"
+rtrb = "0.3.2"
