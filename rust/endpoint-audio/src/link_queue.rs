@@ -64,6 +64,7 @@ pub struct LinkAudioConsumer {
     consumer: Consumer<f32>,
     spans: Consumer<ReadSpan>,
     pending: Option<ReadSpan>,
+    pending_original_birth: Option<u64>,
     statistics: Arc<Statistics>,
 }
 
@@ -95,6 +96,7 @@ impl LinkAudioQueue {
                 consumer: self.consumer,
                 spans: self.spans.1,
                 pending: None,
+                pending_original_birth: None,
                 statistics: self.statistics,
             },
         )
@@ -154,9 +156,20 @@ impl LinkAudioConsumer {
     pub fn peek_span(&mut self) -> Option<ReadSpan> {
         if self.pending.is_none() {
             self.pending = self.spans.pop().ok();
+            self.pending_original_birth = self.pending.and_then(|read| read.span.born_ns);
         }
         self.pending
     }
+    /// Read a span and return its immutable original descriptor birth separately.
+    /// The regular span birth still advances with any consumed prefix.
+    pub fn read_span_with_original_birth(
+        &mut self,
+        output: &mut [f32],
+    ) -> Option<(ReadSpan, Option<u64>)> {
+        let read = self.read_span(output)?;
+        Some((read, self.pending_original_birth))
+    }
+
     /// Copy only the current span, leaving the unused output untouched.
     pub fn read_span(&mut self, output: &mut [f32]) -> Option<ReadSpan> {
         if output.is_empty() {
@@ -225,3 +238,25 @@ impl LinkAudioConsumer {
 #[cfg(test)]
 #[path = "link_queue_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[test]
+fn partial_reads_keep_the_original_descriptor_birth_and_adjust_only_sample_birth() {
+    let (mut writer, mut reader) = LinkAudioQueue::new(480, 2).unwrap().into_endpoints();
+    let span = AudioSpan {
+        generation: 1,
+        burst: 2,
+        source_start: 0,
+        stream: 3,
+        born_ns: Some(42),
+    };
+    assert_eq!(writer.write(span, &[0.125; 480]), 0);
+    let mut output = [0.0; 240];
+    let (first, birth) = reader.read_span_with_original_birth(&mut output).unwrap();
+    assert_eq!(first.span.born_ns, Some(42));
+    assert_eq!(birth, Some(42));
+    let (second, birth) = reader.read_span_with_original_birth(&mut output).unwrap();
+    assert_eq!(second.span.born_ns, Some(5_000_042));
+    assert_eq!(birth, Some(42));
+    assert!(reader.read_span_with_original_birth(&mut output).is_none());
+}
