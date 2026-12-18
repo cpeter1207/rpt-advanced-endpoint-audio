@@ -11,3 +11,6 @@ pub use isolation::{MediaIsolation, MediaIsolationClaim};
 pub use link_queue::{
     AudioSpan, LinkAudioConsumer, LinkAudioProducer, LinkAudioQueue, LinkQueueError, ReadSpan,
 };
+
+/// Pure sample timing and resumable receive leases shared by RTC owners.
+pub mod webrtc_timing;
